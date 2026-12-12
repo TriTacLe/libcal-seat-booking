@@ -202,6 +202,10 @@ class CategoryFull(LibCalError):
     """
 
 
+class UserBanned(LibCalError):
+    """The account is banned, so every further call is pointless."""
+
+
 @dataclass
 class Hold:
     session: str
@@ -270,8 +274,7 @@ class BookingClient:
         resp = self.http.post(TIMES_URL, content=_encode(fields), headers=headers)
         if resp.status_code != 200:
             text = " ".join(re.sub(r"<[^>]+>", " ", resp.text).split())[:300]
-            if _is_full(text):
-                raise CategoryFull(text)
+            _raise_refusal(text)
             raise LibCalError(f"Hold returned HTTP {resp.status_code}: {text[:200]}")
 
         payload = resp.json()
@@ -279,6 +282,7 @@ class BookingClient:
             raise LibCalError(f"LibCal wants a login first: {payload['redirect']}")
         html = str(payload.get("html", ""))
         if not html:
+            _raise_refusal(str(payload))
             raise HoldRejected(f"Hold refused: {str(payload)[:300]}")
 
         session = _SESSION_RE.search(html)
@@ -317,14 +321,15 @@ class BookingClient:
             },
         )
         if resp.status_code != 200:
-            raise LibCalError(f"Booking returned HTTP {resp.status_code}: {resp.text[:200]}")
+            text = " ".join(re.sub(r"<[^>]+>", " ", resp.text).split())[:300]
+            _raise_refusal(text)
+            raise LibCalError(f"Booking returned HTTP {resp.status_code}: {text[:200]}")
 
         payload = resp.json()
         error = payload.get("error")
         if error:
             text = " ".join(re.sub(r"<[^>]+>", " ", str(error)).split())[:300]
-            if _is_full(text):
-                raise CategoryFull(text)
+            _raise_refusal(text)
             raise LibCalError(text)
         return parse_confirmation(str(payload.get("html", "")))
 
@@ -350,6 +355,13 @@ FULL_PHRASES = (
 def _is_full(message: str) -> bool:
     low = message.lower()
     return any(phrase in low for phrase in FULL_PHRASES)
+
+
+def _raise_refusal(text: str) -> None:
+    if "banned" in text.lower():
+        raise UserBanned(text)
+    if _is_full(text):
+        raise CategoryFull(text)
 
 
 def check_in(code: str, client: httpx.Client) -> bool:
