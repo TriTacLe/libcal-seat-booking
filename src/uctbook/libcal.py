@@ -317,7 +317,10 @@ class BookingClient:
             },
         )
         if resp.status_code != 200:
-            raise LibCalError(f"Booking returned HTTP {resp.status_code}: {resp.text[:200]}")
+            text = " ".join(re.sub(r"<[^>]+>", " ", resp.text).split())[:300]
+            if _is_full(text):
+                raise CategoryFull(text)
+            raise LibCalError(f"Booking returned HTTP {resp.status_code}: {text[:200]}")
 
         payload = resp.json()
         error = payload.get("error")

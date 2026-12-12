@@ -142,3 +142,24 @@ def test_confirmation_without_a_checkin_code_is_empty():
     """LibCal mails the code instead of returning it, so this is the common case."""
     html = "<p>Your booking is confirmed.</p>"
     assert parse_confirmation(html).checkin_code == ""
+
+
+def _submit_with(status: int, text: str) -> None:
+    import httpx
+
+    from uctbook.libcal import BookingClient, Hold
+    from uctbook.models import Block, Slot
+
+    start = datetime(2026, 9, 22, 9, tzinfo=SAST)
+    slot = Slot(165248, 131384, start, start, "aaa", True, "", "")
+    transport = httpx.MockTransport(lambda request: httpx.Response(status, text=text))
+    booker = BookingClient(SAST, httpx.Client(transport=transport))
+    hold = Hold(session="1", action="/ajax/space/book", html="")
+    booker.submit(hold, Block(key=165248, slots=(slot,)), 5154, {})
+
+
+def test_submit_reads_the_daily_cap_from_an_http_500():
+    from uctbook.libcal import CategoryFull
+
+    with pytest.raises(CategoryFull):
+        _submit_with(500, "<p>This booking exceeds the 240 minutes per day limit.</p>")
