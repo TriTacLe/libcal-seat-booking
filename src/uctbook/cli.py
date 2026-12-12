@@ -24,6 +24,7 @@ from uctbook.libcal import (
     GridQuery,
     LibCalError,
     ReadClient,
+    UserBanned,
     check_in,
     release,
 )
@@ -588,6 +589,8 @@ def _fill_category(
 
         try:
             hold = booker.hold(block, query.lid, query.gid, query.zone, query.capacity)
+        except UserBanned:
+            raise
         except CategoryFull as e:
             ledger.mark_full(spec.name, wanted, str(e))
             print(f"{spec.name}: {wanted} is full ({e})")
@@ -599,6 +602,9 @@ def _fill_category(
 
         try:
             done = booker.submit(hold, block, query.lid, {**cfg.patron.fields(), **spec.answers})
+        except UserBanned:
+            release(hold, booker.http)
+            raise
         except CategoryFull as e:
             release(hold, booker.http)
             ledger.mark_full(spec.name, wanted, str(e))

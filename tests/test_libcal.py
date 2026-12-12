@@ -163,3 +163,10 @@ def test_submit_reads_the_daily_cap_from_an_http_500():
 
     with pytest.raises(CategoryFull):
         _submit_with(500, "<p>This booking exceeds the 240 minutes per day limit.</p>")
+
+
+def test_a_banned_account_is_its_own_error():
+    from uctbook.libcal import UserBanned
+
+    with pytest.raises(UserBanned):
+        _submit_with(403, "<p>User is banned</p>")
